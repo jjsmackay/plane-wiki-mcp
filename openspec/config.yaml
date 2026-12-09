@@ -1,0 +1,67 @@
+schema: spec-driven
+
+context: |
+  Project: plane-wiki-mcp — an MCP server for Plane (plane.so) Pages, the
+  workspace wiki and project pages. It runs alongside the official
+  makeplane/plane-mcp-server, not in place of it, and covers only pages.
+
+  Design thesis: give an LLM markdown in, markdown out, and safe partial
+  edits over an API that only offers whole-body HTML replacement. Tools are
+  intent-based (read a page as md, patch a section, export the tree), not a
+  1:1 REST wrapper.
+
+  Tech stack:
+    Python 3.12+
+    FastMCP 3.x
+    plane-sdk (PyPI, official, sync/requests-based)
+    uv + hatchling (no setuptools, no requirements.txt, no Node)
+    pytest
+
+  Plane Pages API facts (verified 2026-12-09 against Plane Cloud):
+    Pages exist at workspace scope (the wiki, grouped into collections) and
+      project scope. parent_id is fixed at creation; nothing can reparent.
+    Retrieve returns the body as description_html, description /
+      description_json (ProseMirror/Tiptap JSON tree) and description_binary
+      (Yjs state, the editor's source of truth).
+    Create/update accept description_html only. plane-sdk's UpdatePage has
+      no JSON or binary field and ignores extra fields. Update replaces the
+      whole body; there is no block-level patch.
+    The server parses written HTML into the block tree and Yjs state.
+      Editor-shaped HTML round-trips as real blocks, including callouts
+      (div[data-block-type="callout-component"]), task lists and tables.
+      Unknown tags are stripped to their text.
+    Block ids are null on API-written pages until opened in the editor.
+    Images are <image-component src="<asset-uuid>">; src may also be an
+      external URL. Uploaded assets (FileAsset) belong to one entity
+      (entity_type PAGE_DESCRIPTION, page FK) and are deleted with it. Plane
+      duplicates assets on page copy rather than sharing them. Reading an
+      asset returns a short-lived signed storage URL. Upload is three-step:
+      register (name, size, type) -> PUT bytes to upload_data -> confirm.
+    The official MCP exposes no page image read and no asset upload.
+
+  Open questions (test before designing around them):
+    Does an API write survive, or get overwritten by, a concurrent live
+      editor session on the same page?
+    Does an API-uploaded asset render when referenced from a page?
+    Does the REST endpoint accept description_json when called directly?
+
+  Upstream issues to track:
+    makeplane/plane#8598 (page update API), makeplane/plane#8815 (markdown
+    -> Pages sync, markdown I/O).
+
+rules:
+  proposal:
+    - Name which Plane API limit each tool works around, and how.
+    - Do not propose features that need API surface Plane does not expose
+      (block patch, reparent, Yjs writes) as if they were native.
+  design:
+    - plane-sdk is sync; call it directly inside async def handlers.
+    - Any read-modify-write tool checks updated_at before writing and
+      refuses on mismatch. Never silently overwrite a concurrent edit.
+    - Markdown conversion works from the JSON tree on read and emits
+      editor-shaped HTML on write. Unknown block types are preserved, not
+      dropped.
+  tasks:
+    - Mock Plane at the SDK method level; plane-sdk uses requests.
+    - Never hit live Plane in the default test sweep; live tests are opt-in.
+    - Preserve MIT attribution where code is lifted from upstream.
