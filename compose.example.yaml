@@ -1,0 +1,33 @@
+# Runs plane-wiki-mcp beside the official Plane MCP. Both put their OAuth
+# state in one Redis, on different DB indexes so registrations never mix.
+services:
+  plane-mcp:
+    # Use the tag you already deploy. Its plane-mcp-server version must match
+    # the pin in pyproject.toml, so both servers handle OAuth identically.
+    image: makeplane/plane-mcp-server:latest
+    command: ["http"]
+    env_file: plane-mcp.env
+    environment:
+      REDIS_URL: redis://redis:6379/0
+    depends_on: [redis]
+
+  plane-wiki-mcp:
+    build: .
+    env_file: .env
+    environment:
+      REDIS_URL: redis://redis:6379/1
+    restart: unless-stopped
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 10
+    volumes: [redis-data:/data]
+
+volumes:
+  redis-data:

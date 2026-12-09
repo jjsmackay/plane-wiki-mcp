@@ -1,0 +1,8 @@
+.venv
+.git
+.env
+openspec
+tests
+.agents
+.claude
+**/__pycache__

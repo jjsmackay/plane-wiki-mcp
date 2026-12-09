@@ -1,0 +1,50 @@
+[project]
+name = "plane-wiki-mcp"
+version = "0.1.0"
+description = "MCP server for Plane Pages: markdown read/write, safe edits, tree, images"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.12"
+dependencies = [
+    "beautifulsoup4>=4.15.0",
+    # Exact pin, bumped together with the deployed official image. It also
+    # fixes fastmcp and plane-sdk, which upstream pins exactly.
+    "markdown-it-py>=4.3.0",
+    "plane-mcp-server==0.3.7",
+]
+
+[project.scripts]
+plane-wiki-mcp = "plane_wiki_mcp.__main__:main"
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+    "pytest-asyncio>=0.24",
+    "ruff>=0.8",
+    "mypy>=1.13",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/plane_wiki_mcp"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+markers = ["live: hits a real Plane workspace (opt-in, -m live)"]
+addopts = "-m 'not live'"
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM"]
+
+[tool.mypy]
+python_version = "3.12"
+ignore_missing_imports = true

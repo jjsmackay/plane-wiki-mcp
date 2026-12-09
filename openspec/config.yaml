@@ -10,12 +10,29 @@ context: |
   intent-based (read a page as md, patch a section, export the tree), not a
   1:1 REST wrapper.
 
+  Deployment and auth (decided 2026-12-09):
+    Remote HTTP server, deployed as a sibling container in the same stack as
+      the official plane-mcp-server, with its own connector URL. Users add
+      two connectors and authorise each once.
+    Auth is not reimplemented: depend on the plane-mcp-server PyPI package
+      and import PlaneOAuthProvider, PlaneHeaderAuthProvider,
+      build_token_store and get_plane_client_context from it. Pin it to the
+      same version as the deployed official image; that pin also fixes
+      fastmcp and plane-sdk (exact pins upstream).
+    Redis may be shared with the official server, but on a separate DB
+      index so OAuth client registrations and tokens never mix.
+    A stdio mode exists for local development only.
+
   Tech stack:
     Python 3.12+
-    FastMCP 3.x
-    plane-sdk (PyPI, official, sync/requests-based)
+    plane-mcp-server (pinned; brings fastmcp 3.x and plane-sdk, exact pins)
     uv + hatchling (no setuptools, no requirements.txt, no Node)
     pytest
+
+  Scope: live page tools for an agent. A wiki mirror is a separate client
+    built on these tools, so read tools must return updated_at on every
+    page, reference images by asset id (never by signed URL), and hand back
+    image bytes or a fresh URL.
 
   Plane Pages API facts (verified 2026-12-09 against Plane Cloud):
     Pages exist at workspace scope (the wiki, grouped into collections) and
@@ -55,12 +72,15 @@ rules:
     - Do not propose features that need API surface Plane does not expose
       (block patch, reparent, Yjs writes) as if they were native.
   design:
-    - plane-sdk is sync; call it directly inside async def handlers.
+    - Tools that call plane-sdk are plain def (the SDK is sync); FastMCP
+      runs them in a worker thread so the event loop never blocks. Tools
+      reach Plane only through plane_wiki_mcp.client.plane().
     - Any read-modify-write tool checks updated_at before writing and
       refuses on mismatch. Never silently overwrite a concurrent edit.
-    - Markdown conversion works from the JSON tree on read and emits
-      editor-shaped HTML on write. Unknown block types are preserved, not
-      dropped.
+    - Markdown conversion works on description_html in both directions,
+      because HTML is the only writable form. Known elements become md;
+      unknown elements pass through as raw HTML so they survive a
+      read -> edit -> write round trip unchanged.
   tasks:
     - Mock Plane at the SDK method level; plane-sdk uses requests.
     - Never hit live Plane in the default test sweep; live tests are opt-in.
