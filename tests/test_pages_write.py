@@ -1,12 +1,16 @@
 from __future__ import annotations
 
+import base64
 from types import SimpleNamespace
+from typing import Any
 
 import pytest
+import requests
 from fastmcp.exceptions import ToolError
 
-from plane_wiki_mcp.tools import pages_write
-from tests.fakes import FakePlane, page
+from plane_wiki_mcp import assets
+from plane_wiki_mcp.tools import pages_read, pages_write
+from tests.fakes import PNG, FakePlane, page
 
 ASSET = "0b1f6d1e-6f0e-4f0a-9d63-2f3c1f6f2a11"
 OTHER = "9c2a7e44-1d55-4b0e-8a31-5e6d7f8a9b00"
@@ -189,3 +193,180 @@ def test_patch_images(sectioned: FakePlane) -> None:
 def test_patch_empty_section_means_whole_page(sectioned: FakePlane) -> None:
     pages_write.page_patch_md("s1", READ_AT, "append", "z", section=" ")
     assert sectioned.writes[0][1].description_html == SECTIONED + "<p>z</p>"
+
+
+# page_image_upload
+
+PNG_B64 = base64.b64encode(PNG).decode()
+
+
+@pytest.fixture
+def storage(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    stored: list[str] = []
+    monkeypatch.setattr(
+        assets.requests,
+        "post",
+        lambda url, data, files, timeout: stored.append(data["key"]) or SimpleNamespace(raise_for_status=lambda: None),
+    )
+    return stored
+
+
+def _sections(fake: FakePlane) -> None:
+    fake.workspace_pages[0] = fake.workspace_pages[0].model_copy(
+        update={"description_html": "<h2>Intro</h2><p>a</p><h2>Shots</h2><p>b</p>"}
+    )
+
+
+def test_upload_appends_and_reads_back(fake: FakePlane, storage: list[str]) -> None:
+    out = pages_write.page_image_upload("w1", READ_AT, data_base64=PNG_B64, name="shot")
+    asset_id = out["asset_id"]
+    assert storage == [asset_id]
+    assert out["markdown"] == f"![](plane-asset:{asset_id})" and out["updated_at"] != READ_AT
+    assert fake.asset_posts[0][1]["entity_identifier"] == "w1" and fake.asset_posts[0][1]["name"] == "shot.png"
+    html = fake.workspace_pages[0].description_html
+    assert html.endswith(f'<image-component src="{asset_id}"></image-component>')
+    assert html.startswith(f'<p>old</p><image-component src="{ASSET}">')  # the rest of the page is untouched
+    md = pages_read.page_read_md("w1")["markdown"]
+    assert md.rstrip().endswith(out["markdown"])
+
+
+def test_upload_from_url(fake: FakePlane, storage: list[str], monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        assets,
+        "fetch_validated_get",
+        lambda url, max_bytes: SimpleNamespace(content=PNG, raise_for_status=lambda: None),
+    )
+    out = pages_write.page_image_upload("w1", READ_AT, url="https://cdn.test/diagram.png")
+    assert fake.asset_posts[0][1]["name"] == "diagram.png" and storage == [out["asset_id"]]
+
+
+def test_upload_refuses_private_url(fake: FakePlane, storage: list[str], monkeypatch: pytest.MonkeyPatch) -> None:
+    def fetch(url: str, max_bytes: int) -> Any:
+        raise ValueError("Hostname 'metadata' resolves to a private/reserved address (169.254.169.254)")
+
+    monkeypatch.setattr(assets, "fetch_validated_get", fetch)
+    with pytest.raises(ToolError, match="private"):
+        pages_write.page_image_upload("w1", READ_AT, url="https://metadata/latest")
+    assert fake.calls == [] and fake.writes == [] and storage == []
+
+
+def test_upload_into_section(fake: FakePlane, storage: list[str]) -> None:
+    _sections(fake)
+    out = pages_write.page_image_upload("w1", READ_AT, data_base64=PNG_B64, section="intro")
+    img = f'<image-component src="{out["asset_id"]}"></image-component>'
+    assert fake.workspace_pages[0].description_html == f"<h2>Intro</h2><p>a</p>{img}<h2>Shots</h2><p>b</p>"
+
+
+def test_upload_insert_before(fake: FakePlane, storage: list[str]) -> None:
+    _sections(fake)
+    out = pages_write.page_image_upload("w1", READ_AT, data_base64=PNG_B64, action="insert_before", section="Shots")
+    assert f'<image-component src="{out["asset_id"]}"></image-component><h2>Shots</h2>' in (
+        fake.workspace_pages[0].description_html
+    )
+
+
+def test_upload_kept_by_later_writes(fake: FakePlane, storage: list[str]) -> None:
+    out = pages_write.page_image_upload("w1", READ_AT, data_base64=PNG_B64)
+    pages_write.page_replace_md("w1", f"new body\n\n{out['markdown']}", out["updated_at"])
+    assert out["asset_id"] in fake.workspace_pages[0].description_html
+
+
+def test_upload_unknown_section_uploads_nothing(fake: FakePlane, storage: list[str]) -> None:
+    _sections(fake)
+    with pytest.raises(ToolError, match="Intro") as exc:
+        pages_write.page_image_upload("w1", READ_AT, data_base64=PNG_B64, section="Nope")
+    assert "Nothing was uploaded" in str(exc.value)
+    assert fake.asset_posts == [] and storage == [] and fake.writes == []
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "match"),
+    [
+        ({}, "exactly one"),
+        ({"data_base64": base64.b64encode(b"<svg/>").decode()}, "PNG, JPEG"),
+        ({"data_base64": PNG_B64, "action": "insert_after"}, "needs a section"),
+    ],
+)
+def test_upload_refuses_bad_input_before_any_call(fake: FakePlane, storage: list[str], kwargs, match: str) -> None:
+    with pytest.raises(ToolError, match=match):
+        pages_write.page_image_upload("w1", READ_AT, **kwargs)
+    assert fake.calls == [] and storage == []
+
+
+@pytest.mark.parametrize(
+    ("page_id", "expected", "match"),
+    [
+        ("w1", "2026-01-01T00:00:00+10:00", "changed since"),
+        ("locked", READ_AT, "locked"),
+        ("gone", READ_AT, "archived"),
+    ],
+)
+def test_upload_guard_uploads_nothing(
+    fake: FakePlane, storage: list[str], page_id: str, expected: str, match: str
+) -> None:
+    with pytest.raises(ToolError, match=match):
+        pages_write.page_image_upload(page_id, expected, data_base64=PNG_B64)
+    assert fake.asset_posts == [] and storage == [] and fake.writes == []
+
+
+def test_upload_project_page(fake: FakePlane, storage: list[str]) -> None:
+    fake.project_pages["p1"] = [page("pp1", "Doc", description_html="<p>x</p>")]
+    pages_write.page_image_upload("pp1", READ_AT, data_base64=PNG_B64, project="WIKI")
+    assert fake.asset_posts[0][1]["project_id"] == "p1"
+    assert fake.writes[0][0] == "update_project_page:p1:pp1"
+
+
+def _during_upload(monkeypatch: pytest.MonkeyPatch, fake: FakePlane, **changes: Any) -> None:
+    """Change page w1 while the image is in storage, as an editor or another agent would."""
+
+    def post(url: str, data: Any, files: Any, timeout: int) -> Any:
+        fake.workspace_pages[0] = fake.workspace_pages[0].model_copy(
+            update={**changes, "updated_at": "2026-12-09T09:00:00+10:00"}
+        )
+        return SimpleNamespace(raise_for_status=lambda: None)
+
+    monkeypatch.setattr(assets.requests, "post", post)
+
+
+def test_upload_keeps_edits_saved_during_upload(fake: FakePlane, monkeypatch: pytest.MonkeyPatch) -> None:
+    _during_upload(monkeypatch, fake, description_html="<p>edited meanwhile</p>")
+    out = pages_write.page_image_upload("w1", READ_AT, data_base64=PNG_B64)
+    html = fake.workspace_pages[0].description_html
+    assert html == f'<p>edited meanwhile</p><image-component src="{out["asset_id"]}"></image-component>'
+
+
+def test_upload_failed_write_names_the_asset(fake: FakePlane, monkeypatch: pytest.MonkeyPatch) -> None:
+    _during_upload(monkeypatch, fake, is_locked=True)
+    with pytest.raises(ToolError, match="locked") as exc:
+        pages_write.page_image_upload("w1", READ_AT, data_base64=PNG_B64)
+    assert "uploaded (asset a0000001-" in str(exc.value) and fake.writes == []
+
+
+def test_upload_section_gone_after_upload_names_the_asset(fake: FakePlane, monkeypatch: pytest.MonkeyPatch) -> None:
+    _sections(fake)
+    _during_upload(monkeypatch, fake, description_html="<p>sections removed</p>")
+    with pytest.raises(ToolError, match="uploaded \\(asset ") as exc:
+        pages_write.page_image_upload("w1", READ_AT, data_base64=PNG_B64, section="Shots")
+    assert "Nothing was uploaded" not in str(exc.value) and fake.writes == []
+
+
+def test_upload_network_error_after_upload_names_the_asset(fake: FakePlane, storage: list[str], monkeypatch) -> None:
+    def drop(*args: Any) -> Any:
+        raise requests.ConnectionError("connection reset")
+
+    monkeypatch.setattr(
+        pages_write,
+        "_writable_page",
+        lambda ctx, scope, page_id, expected_updated_at: fake.workspace_pages[0] if expected_updated_at else drop(),
+    )
+    with pytest.raises(ToolError, match="connection reset") as exc:
+        pages_write.page_image_upload("w1", READ_AT, data_base64=PNG_B64)
+    assert f"asset {storage[0]}" in str(exc.value) and fake.writes == []
+
+
+def test_upload_occurrence_refused_if_page_changed(fake: FakePlane, monkeypatch: pytest.MonkeyPatch) -> None:
+    _sections(fake)
+    _during_upload(monkeypatch, fake, description_html="<h2>Shots</h2><p>new</p><h2>Intro</h2><h2>Shots</h2>")
+    with pytest.raises(ToolError, match="occurrence"):
+        pages_write.page_image_upload("w1", READ_AT, data_base64=PNG_B64, section="Shots", occurrence=1)
+    assert fake.writes == []

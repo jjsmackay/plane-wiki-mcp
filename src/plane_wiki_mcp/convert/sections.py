@@ -16,6 +16,7 @@ from bs4.element import PageElement
 from plane_wiki_mcp.convert.plane_html import HEADINGS, parse
 
 Action = Literal["replace", "append", "prepend", "insert_before", "insert_after", "delete"]
+Placement = Literal["append", "prepend", "insert_before", "insert_after"]  # actions that only add content
 _PAGE_ACTIONS = frozenset({"append", "prepend"})
 
 

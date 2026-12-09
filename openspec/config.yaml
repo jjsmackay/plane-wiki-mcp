@@ -54,7 +54,7 @@ context: |
       duplicates assets on page copy rather than sharing them. Reading an
       asset returns a short-lived signed storage URL. Upload is three-step:
       register (name, size, type) -> PUT bytes to upload_data -> confirm.
-    The official MCP exposes no page image read and no asset upload.
+    The official MCP exposes no page image read and no page asset upload.
 
     An API write wins over an open editor (probed 2026-12-09): it replaces
       the body, pushes live into open editors, and drops editor content the
@@ -64,8 +64,16 @@ context: |
       Edits typed within that debounce window are not yet visible to the
       updated_at guard and are lost to a write that lands in it.
 
+    API asset upload (probed 2026-12-09): POST /api/v1/workspaces/<slug>/
+      assets/ {name, type, size, entity_type, entity_identifier, project_id}
+      returns asset_id and a presigned S3 POST (policy pins type and exact
+      size); PATCH .../assets/<id>/ {is_uploaded: true} confirms.
+      entity_type PAGE_DESCRIPTION needs entity_identifier = page id (404 if
+      unknown). GET returns only asset_id, asset_url, asset_name,
+      asset_type: ownership can't be read back. API-uploaded assets render
+      in the editor, bound to the page or not.
+
   Open questions (test before designing around them):
-    Does an API-uploaded asset render when referenced from a page?
     Does the REST endpoint accept description_json when called directly?
 
   Upstream issues to track:

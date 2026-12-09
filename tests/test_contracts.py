@@ -40,3 +40,25 @@ def test_upstream_image_helpers() -> None:
 
     assert list(inspect.signature(_download).parameters) == ["url", "name"]
     assert IMAGE_READ_LIMIT > 0 and "image/png" in READABLE_IMAGE_TYPES
+
+
+def test_sdk_asset_upload_surface() -> None:
+    """The page image upload drives the asset endpoint through these SDK helpers and constants."""
+    import inspect
+
+    from plane.api.workspaces import Workspaces
+    from plane_mcp.attachments import UPLOAD_SIZE_LIMIT, fetch_validated_get
+
+    assert list(inspect.signature(Workspaces._post).parameters)[:3] == ["self", "endpoint", "data"]
+    assert list(inspect.signature(Workspaces._patch).parameters)[:3] == ["self", "endpoint", "data"]
+    assert "max_bytes" in inspect.signature(fetch_validated_get).parameters
+    assert UPLOAD_SIZE_LIMIT == 5 * 1024 * 1024
+
+
+def test_upload_types_match_readable_types() -> None:
+    """Upload accepts exactly the image types page_image_read can return inline."""
+    from plane_mcp.attachments import READABLE_IMAGE_TYPES
+
+    from plane_wiki_mcp.assets import _EXTENSIONS
+
+    assert set(_EXTENSIONS) == READABLE_IMAGE_TYPES

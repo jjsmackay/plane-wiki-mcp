@@ -8,6 +8,8 @@ from typing import Any
 from plane.errors.errors import HttpError
 from plane.models.pages import CreatePage, Page, UpdatePage
 
+PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 20  # a PNG signature is all the upload checks look at
+
 
 def page(id: str, name: str, **kw: Any) -> Page:
     return Page(id=id, name=name, updated_at=kw.pop("updated_at", "2026-12-01T00:00:00+10:00"), **kw)
@@ -26,6 +28,8 @@ class FakePlane:
         self.projects: list[SimpleNamespace] = []
         self.collections: list[SimpleNamespace] = []
         self.assets: dict[str, SimpleNamespace] = {}
+        self.asset_posts: list[tuple[str, Any]] = []  # (endpoint, body) for register / confirm calls
+        self.register_error: HttpError | None = None
         self.calls: list[str] = []
         self.page_size: int | None = None  # force small API pages in tests
         self.writes: list[tuple[str, Any]] = []  # (call, CreatePage | UpdatePage)
@@ -68,6 +72,14 @@ class FakePlane:
     def _find(self, pages: list[Page], page_id: str) -> Page:
         return next((p for p in pages if p.id == page_id), None) or _raise(not_found("Page"))
 
+    def _register_asset(self, endpoint: str, data: Any) -> dict[str, Any]:
+        self.calls.append(f"register_asset:{endpoint}")
+        if self.register_error:
+            raise self.register_error
+        self.asset_posts.append((endpoint, data))
+        asset_id = f"a{len(self.asset_posts):07d}-0000-4000-8000-000000000000"
+        return {"asset_id": asset_id, "upload_data": {"url": "https://storage.test/", "fields": {"key": asset_id}}}
+
     def _log(self, name: str, result: Any) -> Any:
         self.calls.append(name)
         return result
@@ -106,7 +118,11 @@ class FakePlane:
             workspaces=SimpleNamespace(
                 get_asset=lambda slug, asset_id: f._log(
                     f"get_asset:{asset_id}", f.assets.get(asset_id) or _raise(not_found("Asset"))
-                )
+                ),
+                _post=f._register_asset,
+                _patch=lambda endpoint, data: f._log(
+                    f"confirm_asset:{endpoint}", f.asset_posts.append((endpoint, data))
+                ),
             ),
         )
 

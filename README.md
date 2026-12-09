@@ -41,6 +41,7 @@ Local development over stdio: `PLANE_API_KEY=… PLANE_WORKSPACE_SLUG=… uv run
 | `page_create_md` | Create a page from markdown, under a parent or in a collection |
 | `page_replace_md` | Replace a page's body from markdown; refuses if the page changed since you read it |
 | `page_patch_md` | Edit one section, found by its heading: replace, append, prepend, insert before or after, or delete; same changed-since-read guard |
+| `page_image_upload` | Upload a PNG, JPEG, GIF or WEBP (https URL or base64, up to 5 MB) into a page and embed it where `page_patch_md` would place it; same guard |
 
 Pages are scoped to the workspace wiki unless a `project` (id, identifier or name) is given.
 
@@ -57,4 +58,4 @@ Pages are read and written as CommonMark plus GFM tables, task lists and striket
 | Table with merged cells or multi-block cells | raw HTML |
 | Embeds, mentions, coloured text, anything else | raw HTML, kept intact |
 
-Image width is not kept. Editor bookkeeping attributes (`data-id`, `class`) are dropped from raw HTML. Images are blocks in Plane: an image written mid-paragraph splits the paragraph. Two lists of the same kind in a row switch marker (`-`/`*`, `.`/`)`) so they stay separate. Writes can keep `plane-asset:` images the page already has, or use external URLs; uploading new images is not supported yet.
+Image width is not kept. Editor bookkeeping attributes (`data-id`, `class`) are dropped from raw HTML. Images are blocks in Plane: an image written mid-paragraph splits the paragraph. Two lists of the same kind in a row switch marker (`-`/`*`, `.`/`)`) so they stay separate. Writes can keep `plane-asset:` images the page already has, or use external URLs. To add a new uploaded image, use `page_image_upload`: it uploads and embeds in one call, so the asset always belongs to the page that shows it.

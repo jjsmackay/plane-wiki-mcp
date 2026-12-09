@@ -16,6 +16,7 @@ EXPECTED_TOOLS = {
     "page_create_md",
     "page_replace_md",
     "page_patch_md",
+    "page_image_upload",
 }
 
 
