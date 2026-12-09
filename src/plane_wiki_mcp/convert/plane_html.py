@@ -27,6 +27,7 @@ TABLE_DEFAULT_ATTRS = {
     "style": frozenset({"", "background-color: none;"}),
 }
 TABLE_LAYOUT_ATTRS = frozenset({"colwidth"})  # the editor fills these in; markdown can't carry them
+HEADINGS = {f"h{n}": n for n in range(1, 7)}
 
 
 def parse(html: str | None) -> BeautifulSoup:

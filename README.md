@@ -40,6 +40,7 @@ Local development over stdio: `PLANE_API_KEY=… PLANE_WORKSPACE_SLUG=… uv run
 | `page_image_read` | An image embedded in a page, inline or as a short-lived download URL |
 | `page_create_md` | Create a page from markdown, under a parent or in a collection |
 | `page_replace_md` | Replace a page's body from markdown; refuses if the page changed since you read it |
+| `page_patch_md` | Edit one section, found by its heading: replace, append, prepend, insert before or after, or delete; same changed-since-read guard |
 
 Pages are scoped to the workspace wiki unless a `project` (id, identifier or name) is given.
 

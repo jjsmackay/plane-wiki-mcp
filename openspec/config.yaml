@@ -56,9 +56,15 @@ context: |
       register (name, size, type) -> PUT bytes to upload_data -> confirm.
     The official MCP exposes no page image read and no asset upload.
 
+    An API write wins over an open editor (probed 2026-12-09): it replaces
+      the body, pushes live into open editors, and drops editor content the
+      write lacks; nothing is merged. The editor saves on a debounce of a
+      few seconds and re-saves about a second after an API write, so
+      updated_at moves again just after our write when the page is open.
+      Edits typed within that debounce window are not yet visible to the
+      updated_at guard and are lost to a write that lands in it.
+
   Open questions (test before designing around them):
-    Does an API write survive, or get overwritten by, a concurrent live
-      editor session on the same page?
     Does an API-uploaded asset render when referenced from a page?
     Does the REST endpoint accept description_json when called directly?
 

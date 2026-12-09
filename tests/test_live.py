@@ -48,7 +48,10 @@ def test_write_read_round_trip(fake_client) -> None:
         read = pages_read.page_read_md(created["id"])
         assert read["markdown"] == BODY
         replaced = pages_write.page_replace_md(created["id"], BODY + "\nmore\n", read["updated_at"])
-        assert pages_read.page_read_md(created["id"])["markdown"] == BODY + "\nmore\n"
+        reread = pages_read.page_read_md(created["id"])
+        assert reread["markdown"] == BODY + "\nmore\n"
+        pages_write.page_patch_md(created["id"], reread["updated_at"], "append", "## Added\n\nnew", section="Live test")
+        assert pages_read.page_read_md(created["id"])["markdown"] == BODY + "\nmore\n\n## Added\n\nnew\n"
         with pytest.raises(ToolError, match="changed since you read it"):
             pages_write.page_replace_md(created["id"], "stale", read["updated_at"])
         assert replaced["updated_at"] != read["updated_at"]

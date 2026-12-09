@@ -20,6 +20,7 @@ from markdown_it.common.html_blocks import block_names
 from plane_wiki_mcp.convert.plane_html import (
     CALLOUT_BLOCK_TYPE,
     EMOJI_TYPE,
+    HEADINGS,
     IMAGE_TAGS,
     TABLE_DEFAULT_ATTRS,
     TABLE_LAYOUT_ATTRS,
@@ -31,7 +32,6 @@ from plane_wiki_mcp.convert.plane_html import (
 )
 
 INLINE_MARKS = {"strong": "**", "b": "**", "em": "*", "i": "*", "s": "~~", "del": "~~", "strike": "~~"}
-HEADINGS = {f"h{n}": n for n in range(1, 7)}
 
 _ESCAPE_CHARS = re.compile(r"([\\`*_\[\]<>~])")
 _ENTITY = re.compile(r"&(?=#?\w+;)")

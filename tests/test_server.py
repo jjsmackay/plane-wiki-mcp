@@ -7,7 +7,16 @@ from plane_wiki_mcp.__main__ import main
 from plane_wiki_mcp.app import create_app
 from plane_wiki_mcp.server import get_header_mcp, get_oauth_mcp, get_stdio_mcp
 
-EXPECTED_TOOLS = {"ping", "whoami", "page_tree", "page_read_md", "page_image_read", "page_create_md", "page_replace_md"}
+EXPECTED_TOOLS = {
+    "ping",
+    "whoami",
+    "page_tree",
+    "page_read_md",
+    "page_image_read",
+    "page_create_md",
+    "page_replace_md",
+    "page_patch_md",
+}
 
 
 @pytest.mark.parametrize("factory", [lambda: get_oauth_mcp("/http"), get_header_mcp, get_stdio_mcp])
